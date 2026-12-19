@@ -127,6 +127,12 @@ export const community = [
     url: 'https://pheonix-sign.vercel.app/login',
   },
   {
+    title: 'NairaWise',
+    summary:
+      'A free money planner for people paid in naira: see what is free to spend each month, plan savings and rent, and track loans and money owed.',
+    url: 'https://nairawise-phi.vercel.app/',
+  },
+  {
     title: 'Editorial CDS Lagos website',
     summary: 'Designed for NYSC Lagos to improve community engagement and make information easier to find.',
     url: 'https://editorial-cds-lagos.vercel.app/',
