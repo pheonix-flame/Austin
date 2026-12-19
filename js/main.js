@@ -30,7 +30,9 @@ function renderProjects() {
           <li><b class="sev lo"></b><span><em class="owasp">A01</em> Page has no authorization scheme</span></li>
         </ul>
       </div>` : '';
-    return `<article class="card tilt${p.featured ? ' card-feature' : ''}">
+    const img = p.image ? `<img src="${esc(p.image.src)}" alt="${esc(p.image.alt || '')}" loading="lazy" decoding="async"${p.image.w ? ` width="${p.image.w}" height="${p.image.h}"` : ''}>` : '';
+    const shot = img ? (p.link ? `<a class="card-shot" href="${esc(p.link.url)}" target="_blank" rel="noopener" tabindex="-1">${img}</a>` : `<div class="card-shot">${img}</div>`) : '';
+    return `<article class="card tilt${p.featured ? ' card-feature' : ''}">${shot}
       <div class="card-top"><span class="tag">${esc(p.tag)}</span>${p.status ? `<span class="status">${esc(p.status)}</span>` : ''}</div>
       <h3>${esc(p.title)}</h3>
       <p>${p.summary}</p>${note}${demo}${link}${chips}

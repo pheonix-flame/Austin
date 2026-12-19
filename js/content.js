@@ -24,6 +24,7 @@ export const projects = [
     note: 'Bank screenshots and statements are read on your device and never uploaded. Daily email reminders, dark mode, phone-first.',
     chips: ['Next.js', 'TypeScript', 'PostgreSQL', 'Drizzle', 'On-device OCR'],
     link: { url: 'https://nairawise-phi.vercel.app/', label: 'Open NairaWise' },
+    image: { src: 'assets/projects/nairawise.webp', alt: 'NairaWise home screen: free to spend this month, money in and out, savings and what needs attention', w: 1334, h: 896 },
   },
   {
     tag: 'Security tooling · SAST',

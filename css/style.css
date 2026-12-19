@@ -219,6 +219,9 @@ section { scroll-margin-top: 72px; }
 .card p { margin: 0; color: var(--muted); font-size: 15px; }
 .card p b { color: var(--text); font-weight: 500; }
 .card .aside { font-size: 14px; color: var(--faint); }
+.card-shot { display: block; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); margin-bottom: 4px; }
+.card-shot img { display: block; width: 100%; height: auto; transition: transform .5s cubic-bezier(.2,.7,.2,1); }
+.card:hover .card-shot img { transform: scale(1.02); }
 .card-top { display: flex; justify-content: space-between; align-items: center; }
 .tag { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--accent-2); }
 .year { font-family: var(--mono); font-size: 11px; color: var(--faint); }

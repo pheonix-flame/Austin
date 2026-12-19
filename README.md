@@ -30,6 +30,7 @@ Fields for `projects`:
 | `link` | optional | `{ url: 'https://...', label: 'Visit site' }` |
 | `status` | optional | Small badge, e.g. `'Coming soon'` |
 | `featured` | optional | `true` makes the large lead card (use once) |
+| `image` | optional | Screenshot at the top of the card: `{ src: 'assets/projects/app.webp', alt: '...', w: 1334, h: 896 }` |
 | `demo` | optional | Small illustration: `'seal'` (signed document) or `'scanner'` (security score) |
 
 Fields for `community`: `title` and `summary` (required), `url` (optional; leave it out for internal tools).
