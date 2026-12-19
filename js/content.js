@@ -14,6 +14,18 @@ export const projects = [
     link: { url: 'https://pheonix-sign.vercel.app/login', label: 'Open PheonixSign' },
   },
   {
+    tag: 'Personal finance · Privacy',
+    title: 'NairaWise',
+    summary:
+      'A free money planner for people paid in naira. From your salary, loans, money people owe you and monthly ' +
+      'costs, it works out what is <b>free to spend</b> each month, suggests how much to save, sets rent money ' +
+      'aside, flags loans due and people to chase, and shows the next 12 months. A quick-loan advisor says ' +
+      'whether an offer is manageable before you take it.',
+    note: 'Bank screenshots and statements are read on your device and never uploaded. Daily email reminders, dark mode, phone-first.',
+    chips: ['Next.js', 'TypeScript', 'PostgreSQL', 'Drizzle', 'On-device OCR'],
+    link: { url: 'https://nairawise-phi.vercel.app/', label: 'Open NairaWise' },
+  },
+  {
     tag: 'Security tooling · SAST',
     title: 'Oracle APEX security scanner',
     summary:

@@ -1,4 +1,4 @@
-const VERSION = 'ao-v9';
+const VERSION = 'ao-v10';
 const CORE = [
   './',
   './assets/favicon.svg',
