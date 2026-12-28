@@ -24,6 +24,17 @@ function fbm(u, v, f, oct, s, fy = f) {
 }
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const fr = (x) => x - Math.floor(x);
+function cells(u, v, f, fy, s) {
+  const x = u * f, y = v * fy, xi = Math.floor(x), yi = Math.floor(y);
+  let d1 = 9, d2 = 9;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const ci = ((xi + i) % f + f) % f, cj = ((yi + j) % fy + fy) % fy;
+    const px = xi + i + 0.15 + 0.7 * hash(ci, cj, s), py = yi + j + 0.15 + 0.7 * hash(ci, cj, s + 9);
+    const d = Math.hypot(px - x, (py - y) * 1.15);
+    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+  }
+  return [d1, d2];
+}
 
 function dataTex(data, n, srgb) {
   const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
@@ -131,15 +142,27 @@ const PAT = {
     const hi = fbm(u, v, 64, 2, 101), lo = fbm(u, v, 6, 3, 103);
     o.r = o.g = o.b = 0.9 + 0.1 * lo; o.h = 0.5 + 0.5 * hi; o.ro = 0.75 + 0.25 * lo;
   }, 0.6],
+  hide: [256, 1, (u, v, o) => {
+    const [a1, a2] = cells(u, v, 22, 14, 301), edge = sm(0, 0.12, a2 - a1), dome = 1 - Math.min(1, a1 * 1.25);
+    const vein = 1 - sm(0, 0.05, Math.abs(fbm(u, v, 3, 4, 307) - 0.5)), fine = fbm(u, v, 48, 2, 311);
+    const c = 0.62 + 0.3 * edge * dome + 0.06 * fine - 0.22 * vein; o.r = c; o.g = c; o.b = c;
+    o.h = 0.25 + 0.5 * edge * Math.sqrt(dome) + 0.08 * fine - 0.12 * vein; o.ro = 0.3 + 0.45 * (1 - edge) + 0.15 * fine;
+  }, 2.4],
+  chitin: [256, 1, (u, v, o) => {
+    const [a1, a2] = cells(u, v, 7, 5, 331), edge = sm(0, 0.06, a2 - a1), pore = sm(0.72, 0.8, fbm(u, v, 40, 2, 337));
+    const c = 0.55 + 0.4 * edge * (1 - a1 * 0.6) - 0.15 * pore; o.r = c; o.g = c; o.b = c;
+    o.h = 0.2 + 0.6 * edge * (1 - a1 * 0.5) - 0.1 * pore; o.ro = 0.22 + 0.5 * (1 - edge) + 0.2 * pore;
+  }, 3],
   stipple: [256, 0.12, (u, v, o) => {
     const hi = fbm(u, v, 48, 1, 111), d = hash(Math.floor(u * 128), Math.floor(v * 128), 113);
     o.r = o.g = o.b = 1; o.h = 0.5 + 0.4 * (hi - 0.5) + (d > 0.6 ? 0.25 : 0); o.ro = 1;
   }, 2.2],
 };
 
+const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const cache = {};
 export function surface(kind) {
-  if (!cache[kind]) { const [n, , fn, str] = PAT[kind]; cache[kind] = bake(n, fn, str); }
+  if (!cache[kind]) { const [n, , fn, str] = PAT[kind]; cache[kind] = bake(COARSE && n > 256 ? n / 2 : n, fn, str); }
   return cache[kind];
 }
 export const TILE = Object.fromEntries(Object.entries(PAT).map(([k, v]) => [k, v[1]]));

@@ -15,6 +15,7 @@ import { createDaylight } from '../daylight.js';
 import { createGfx, mountGfxSettings } from '../gfx/quality.js';
 import { Viewmodel, makeGun } from '../gfx/guns.js';
 import { setAnisotropy } from '../gfx/materials.js';
+import { guardRelock } from '../lock.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = window.matchMedia('(pointer: coarse)').matches;
@@ -82,8 +83,10 @@ const assist = createAssist('fo', isTouch);
 let myName = store.get('fo-name', '') || 'Player' + Math.floor(Math.random() * 90 + 10);
 
 function loadMap(id) {
+  const next = MAPS[id] ? id : 'foundry';
+  if (G.world && G.mapId === next) return;
   if (G.world) scene.remove(G.world.group);
-  G.mapId = MAPS[id] ? id : 'foundry';
+  G.mapId = next;
   G.world = buildWorld(scene, MAPS[G.mapId], { dl: daylight }); applyLevel(gfx.level);
 }
 function clearPlayers() { for (const p of G.players.values()) removeVisual(p); G.players.clear(); }
@@ -777,7 +780,7 @@ async function joinRoom() {
   catch (e) { setStatus(netError(e), true); G.net?.close(); G.net = null; }
   setBusy(false);
 }
-function practice() { G.net = null; beginHost({ offline: true }); startMatch(); }
+function practice() { if (G.mode === 'game') return; G.net = null; beginHost({ offline: true }); startMatch(); }
 function netError(e) {
   const t = e?.type;
   if (t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'timeout') return 'Could not reach the matchmaking server. Check your connection, or play practice mode.';
@@ -899,3 +902,5 @@ window.addEventListener('resize', resize); resize(); gfx.apply();
 loadMap('foundry');
 requestAnimationFrame(frame);
 window.__fo = { daylight, gfx, viewm, scene, camera, renderer, G, L, aim, notify, assist, hostOn, clientOn, startMatch, addBot, updateBots, hostTick, get players() { return G.players; } };
+guardRelock(canvas, ['resumeBtn', 'quickBtn', 'createBtn', 'joinBtn', 'practiceBtn', 'startBtn', 'rematchBtn']);
+window.bootReady?.();

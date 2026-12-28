@@ -763,3 +763,4 @@ let speedBeforeAbout = null;
 window.addEventListener('aboutopen', () => { if (S?.running && !modalOpen()) { speedBeforeAbout = S.speed; setSpeed(0); } });
 window.addEventListener('aboutclose', () => { if (S?.running && speedBeforeAbout !== null && !modalOpen()) setSpeed(speedBeforeAbout || 1); speedBeforeAbout = null; });
 window.__wh = { daylight, gfx, renderer, scene, camera, get S() { return S; }, hourTick, spawnAnomaly, openOffice, buy, endOfDay, capacity, bottleneck, modernisation };
+window.bootReady?.();

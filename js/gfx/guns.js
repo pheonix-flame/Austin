@@ -270,7 +270,7 @@ export function makeGun(id, { hands = false, sleeve = 0x3b4232, scale = 1, cast 
   [mag, slide, pump].forEach((p) => p && root.add(p));
   root.scale.setScalar(scale);
   const v = (a) => new THREE.Vector3(...a).multiplyScalar(scale);
-  return { id, root, mag, slide, pump, sight: v(spec.sight), muzzle: v(spec.muzzle), eye: spec.eye, hip: new THREE.Vector3(...spec.hip) };
+  return { id, root, mag, slide, pump, sight: v(spec.sight), muzzle: v(spec.muzzle), eye: spec.eye, hip: new THREE.Vector3(...spec.hip), hands: spec.hands.map((h) => v(h)) };
 }
 
 export function flashTexture() {

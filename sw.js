@@ -1,4 +1,4 @@
-const VERSION = 'ao-v13';
+const VERSION = 'ao-v14';
 const CORE = [
   './',
   './assets/favicon.svg',
@@ -29,6 +29,7 @@ const CORE = [
   './js/arena/net.js',
   './js/arena/weapons.js',
   './js/arena/world.js',
+  './js/boot.js',
   './js/builds.js',
   './js/clock.js',
   './js/daylight.js',
@@ -41,6 +42,7 @@ const CORE = [
   './js/notify.js',
   './js/assist.js',
   './js/gyro.js',
+  './js/lock.js',
   './js/main.js',
   './js/market/app.js',
   './js/market/data.js',

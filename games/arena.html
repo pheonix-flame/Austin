@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="../css/game.css">
   <link rel="stylesheet" href="../css/arena.css">
   <script src="../vendor/peerjs.min.js"></script>
+  <script src="../js/boot.js"></script>
   <script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js", "three/addons/": "../vendor/three-addons/" } }</script>
 </head>
 <body data-game="arena">
@@ -74,10 +75,10 @@
       <label class="name">Your name <input class="input" id="nameIn" maxlength="14" autocomplete="off" placeholder="Player"></label>
 
       <div class="modes">
-        <button class="mode" id="quickBtn"><b>Quick match</b><span>Join a random public lobby, or open one and wait for players.</span></button>
-        <button class="mode" id="createBtn"><b>Create room</b><span>Get a code to share. Best on the same wifi: lowest lag.</span></button>
-        <div class="mode join"><b>Join room</b><div class="join-row"><input class="input" id="codeIn" maxlength="5" placeholder="CODE" autocomplete="off" autocapitalize="characters"><button class="btn btn-solid" id="joinBtn">Join</button></div></div>
-        <button class="mode" id="practiceBtn"><b>Practice vs bots</b><span>Offline. No network needed.</span></button>
+        <button class="mode" id="quickBtn" data-boot><b>Quick match</b><span>Join a random public lobby, or open one and wait for players.</span></button>
+        <button class="mode" id="createBtn" data-boot><b>Create room</b><span>Get a code to share. Best on the same wifi: lowest lag.</span></button>
+        <div class="mode join"><b>Join room</b><div class="join-row"><input class="input" id="codeIn" maxlength="5" placeholder="CODE" autocomplete="off" autocapitalize="characters"><button class="btn btn-solid" id="joinBtn" data-boot>Join</button></div></div>
+        <button class="mode" id="practiceBtn" data-boot><b>Practice vs bots</b><span>Offline. No network needed.</span></button>
       </div>
 
       <div class="aim-settings"></div>

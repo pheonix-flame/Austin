@@ -10,6 +10,9 @@ import { createDaylight } from './daylight.js';
 import { createGfx, mountGfxSettings } from './gfx/quality.js';
 import { Viewmodel, makeGun } from './gfx/guns.js';
 import { Batch, mat, TILE, crate, jersey, sandbags, car as carProp, container, propMats, rounded, decals, lampPost, setAnisotropy } from './gfx/materials.js';
+import { guardRelock } from './lock.js';
+import { surface } from './gfx/materials.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = window.matchMedia('(pointer: coarse)').matches;
@@ -373,9 +376,10 @@ const geo = {
   sphere: new THREE.SphereGeometry(1, 18, 14), box: new THREE.BoxGeometry(1, 1, 1), cyl: new THREE.CylinderGeometry(1, 1, 1, 10), cone: new THREE.ConeGeometry(1, 1, 12),
   cap: new THREE.CapsuleGeometry(0.5, 1, 4, 10), eye: new THREE.SphereGeometry(1, 12, 10),
 };
-const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffe14d });
-const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0a0a0a });
-const toothMat = new THREE.MeshStandardMaterial({ color: 0xe8e0c8, roughness: 0.4 });
+const eyeMat = new THREE.MeshStandardMaterial({ color: 0x3a2c00, emissive: 0xffd23a, emissiveIntensity: 2.4, roughness: 0.12 });
+const pupilMat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.05, metalness: 0.4 });
+const clawMat = new THREE.MeshStandardMaterial({ color: 0x2b2420, roughness: 0.28, metalness: 0.1 });
+const toothMat = new THREE.MeshStandardMaterial({ color: 0xe9e1c9, roughness: 0.22 });
 function part(g, mat, sx, sy, sz, x, y, z) { const m = new THREE.Mesh(g, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.castShadow = true; return m; }
 
 const skinTex = {};
@@ -400,7 +404,7 @@ function limb(parent, mat, o) {
   const up = new THREE.Mesh(geo.cap, mat); up.scale.set(r * 2, o.l1 / 2, r * 2); up.position.y = -o.l1 / 2; up.castShadow = true; splay.add(up);
   const knee = new THREE.Group(); knee.position.y = -o.l1; knee.rotation.set(...(o.knee || [0, 0, 0])); splay.add(knee);
   const lo = new THREE.Mesh(geo.cap, mat); lo.scale.set(r * 1.6, o.l2 / 2, r * 1.6); lo.position.y = -o.l2 / 2; lo.castShadow = true; knee.add(lo);
-  if (o.claw) { const c = new THREE.Mesh(geo.cone, o.clawMat || toothMat); const ch = Math.min(r * 4, 0.22); c.scale.set(Math.min(r * 1.6, 0.08), ch, Math.min(r * 1.6, 0.08)); c.position.y = -o.l2 - ch * 0.3; c.rotation.x = Math.PI; knee.add(c); }
+  if (o.claw) { const c = new THREE.Mesh(geo.cone, o.clawMat || clawMat); const ch = Math.min(r * 4, 0.22); c.scale.set(Math.min(r * 1.6, 0.08), ch, Math.min(r * 1.6, 0.08)); c.position.y = -o.l2 - ch * 0.3; c.rotation.x = Math.PI; knee.add(c); }
   if (o.fist) { const f = new THREE.Mesh(geo.sphere, mat); f.scale.setScalar(r * 1.9); f.position.y = -o.l2; knee.add(f); }
   return { root, knee, kneeBase: knee.rotation[o.kneeAxis || 'x'], axis: o.axis || 'x', kneeAxis: o.kneeAxis || 'x', phase: o.phase || 0, amp: o.amp ?? 0.5, kneeAmp: o.kneeAmp ?? 0.5, kneeSign: o.kneeSign || 1 };
 }
@@ -423,10 +427,56 @@ function chain(parent, mat, n, start, seg, r0, dir = [0, 0, -1]) {
   return segs;
 }
 
+const hideCache = {};
+function hideOf(kind) {
+  const k = kind === 'crawler' || kind === 'queen' || kind === 'brute' ? 'chitin' : 'hide';
+  if (hideCache[k]) return hideCache[k];
+  const sf = surface(k), out = {};
+  for (const n of ['map', 'normalMap', 'roughnessMap']) { const t = sf[n].clone(); t.repeat.set(k === 'chitin' ? 2 : 3, k === 'chitin' ? 2 : 2); t.needsUpdate = true; out[n] = t; }
+  return (hideCache[k] = out);
+}
+const mergeCache = {};
+function mergeStatic(root, kind, skip) {
+  const list = mergeCache[kind] || (mergeCache[kind] = []); let idx = 0;
+  const groups = []; root.traverse((o) => { if (!o.isMesh) groups.push(o); });
+  for (const grp of groups) {
+    if (skip.has(grp)) continue;
+    const byMat = new Map();
+    for (const c of grp.children) if (c.isMesh && !skip.has(c)) { if (!byMat.has(c.material)) byMat.set(c.material, []); byMat.get(c.material).push(c); }
+    for (const [m, ms] of byMat) {
+      if (ms.length < 2) continue;
+      let g = list[idx];
+      if (!g) {
+        g = mergeGeometries(ms.map((c) => { c.updateMatrix(); const x = c.geometry.index ? c.geometry.toNonIndexed() : c.geometry.clone(); for (const a of Object.keys(x.attributes)) if (!['position', 'normal', 'uv'].includes(a)) x.deleteAttribute(a); return x.applyMatrix4(c.matrix); }));
+        g.userData.shared = true; list[idx] = g;
+      }
+      idx++;
+      ms.forEach((c) => grp.remove(c));
+      const mm = new THREE.Mesh(g, m); mm.castShadow = m !== eyeMat && m !== pupilMat; grp.add(mm);
+    }
+  }
+}
+function spines(parent, n, from, to, size, lean = -0.5) {
+  for (let i = 0; i < n; i++) {
+    const t = n > 1 ? i / (n - 1) : 0, k = Math.sin(Math.PI * (0.15 + 0.7 * t));
+    const sp = part(geo.cone, clawMat, size * 0.35 * k, size * k, size * 0.35 * k, from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, from[2] + (to[2] - from[2]) * t);
+    sp.rotation.x = lean; parent.add(sp);
+  }
+}
+function warts(parent, m, n, c, rad, seed) {
+  for (let i = 0; i < n; i++) {
+    const a = ((i * 2.399 + seed) % (Math.PI * 2)), b = 0.25 + ((i * 0.618 + seed) % 1) * 0.9;
+    const s = 0.035 + ((i * 0.37) % 1) * 0.04;
+    parent.add(part(geo.sphere, m, s, s * 0.7, s, c[0] + Math.cos(a) * Math.sin(b) * rad[0], c[1] + Math.cos(b) * rad[1], c[2] + Math.sin(a) * Math.sin(b) * rad[2]));
+  }
+}
+
 function buildAlien(kind) {
   const T = TYPES[kind];
-  const mat = new THREE.MeshStandardMaterial({ map: skin(kind, T.color), roughness: 0.55, metalness: 0.05, emissive: 0x000000 });
-  const dark = new THREE.MeshStandardMaterial({ color: new THREE.Color(T.color).multiplyScalar(0.4), roughness: 0.7 });
+  const sf = hideOf(kind), rough = kind === 'phantom' ? 0.35 : 1;
+  const mat = new THREE.MeshStandardMaterial({ map: skin(kind, T.color), normalMap: sf.normalMap, roughnessMap: kind === 'phantom' ? null : sf.roughnessMap, aoMap: sf.map, aoMapIntensity: 0.8, roughness: rough, metalness: 0.02, emissive: 0x000000 });
+  mat.normalScale.setScalar(kind === 'phantom' ? 0.3 : 1);
+  const dark = new THREE.MeshStandardMaterial({ color: new THREE.Color(T.color).multiplyScalar(0.36), normalMap: sf.normalMap, roughnessMap: sf.roughnessMap, aoMap: sf.map, roughness: 0.9, metalness: 0.02 });
   const g = new THREE.Group(); const body = new THREE.Group(); g.add(body);
   const U = { mat, legs: [], tail: [], tentacles: [], body, jaw: null, sac: null };
   if (kind === 'crawler') {
@@ -438,6 +488,8 @@ function buildAlien(kind) {
     [-1, 1].forEach((s) => { const m = part(geo.cone, toothMat, 0.05, 0.3, 0.05, s * 0.09, 0, 0.12); m.rotation.set(Math.PI / 2, 0, -s * 0.5); jaw.add(m); });
     U.jaw = jaw; U.jawAxis = 'y';
     [-1, 1].forEach((s) => { const a = part(geo.cyl, dark, 0.012, 0.5, 0.012, s * 0.1, 0.3, 0.12); a.rotation.set(0.9, 0, -s * 0.4); head.add(a); });
+    spines(body, 5, [0, 0.82, -0.2], [0, 0.9, -0.95], 0.16, -0.9);
+    [0.15, -0.05].forEach((z) => body.add(part(geo.sphere, dark, 0.3, 0.12, 0.16, 0, 0.72, z)));
     [0.38, 0.12, -0.14].forEach((z, i) => [-1, 1].forEach((s) => U.legs.push(limb(body, dark, {
       pos: [s * 0.3, 0.5, z], splay: [0, 0, s * 2.0], l1: 0.5, l2: 0.8, r: 0.045, knee: [0, 0, -s * 1.75], kneeAxis: 'z', kneeSign: -s, axis: 'y', claw: true,
       phase: ((i + (s > 0 ? 1 : 0)) % 2) * Math.PI, amp: 0.45, kneeAmp: 0.35 }))));
@@ -457,6 +509,7 @@ function buildAlien(kind) {
       pos: [s * 0.45, 0.85, z], splay: [f ? 0.6 : -0.2, 0, s * 0.35], l1: f ? 0.55 : 0.45, l2: f ? 0.7 : 0.6, r: f ? 0.09 : 0.07, knee: [f ? -1.6 : 0.5, 0, 0],
       kneeSign: f ? -1 : 1, claw: true, phase: (f + (s > 0 ? 1 : 0)) % 2 * Math.PI, amp: 0.35, kneeAmp: 0.3 }))));
     U.tail = chain(body, mat, 3, [0, 0.8, -0.8], 0.28, 0.16, [0, -0.25, -1]);
+    warts(body, dark, 14, [0, 1.05, -0.1], [0.5, 0.45, 0.65], 1.3);
   } else if (kind === 'leaper') {
     const torso = part(geo.cap, mat, 0.5, 0.75, 0.42, 0, 1.25, 0.05); torso.rotation.x = 1.05; body.add(torso);
     const neck = part(geo.cap, mat, 0.22, 0.4, 0.22, 0, 1.52, 0.38); neck.rotation.x = 0.5; body.add(neck);
@@ -472,6 +525,8 @@ function buildAlien(kind) {
       U.legs.push(arm);
     });
     U.tail = chain(body, mat, 5, [0, 1.12, -0.4], 0.32, 0.17, [0, 0.12, -1]);
+    spines(body, 6, [0, 1.62, 0.3], [0, 1.25, -0.42], 0.15, -1.1);
+    spines(head, 3, [0, 0.14, -0.05], [0, 0.1, -0.22], 0.12, -1.3);
   } else if (kind === 'brute') {
     body.add(part(geo.sphere, mat, 0.95, 0.85, 0.75, 0, 1.95, 0.1));
     body.add(part(geo.sphere, dark, 0.7, 0.55, 0.6, 0, 2.45, -0.2));
@@ -484,6 +539,7 @@ function buildAlien(kind) {
     jaw.add(part(geo.sphere, dark, 0.3, 0.12, 0.3, 0, -0.04, 0.08));
     [-1, 1].forEach((s) => { const t = part(geo.cone, toothMat, 0.05, 0.22, 0.05, s * 0.2, 0.08, 0.25); t.rotation.x = -0.3; jaw.add(t); });
     U.jaw = jaw; U.jawAxis = 'x';
+    [[0, 2.25, 0.62], [0.42, 2.2, 0.5], [-0.42, 2.2, 0.5]].forEach(([x, y, z]) => body.add(part(geo.sphere, dark, 0.32, 0.2, 0.18, x, y, z)));
     [-1, 1].forEach((s) => {
       U.legs.push(limb(body, mat, { pos: [s * 0.95, 2.3, 0.3], splay: [-0.35, 0, s * 0.28], l1: 1.0, l2: 1.05, r: 0.2, knee: [-0.35, 0, 0], kneeSign: -1, fist: true, phase: s > 0 ? Math.PI : 0, amp: 0.5, kneeAmp: 0.25 }));
       U.legs.push(limb(body, dark, { pos: [s * 0.45, 1.1, -0.3], splay: [0.1, 0, 0], l1: 0.55, l2: 0.55, r: 0.2, knee: [0.15, 0, 0], claw: true, phase: s > 0 ? 0 : Math.PI, amp: 0.4, kneeAmp: 0.3 }));
@@ -515,6 +571,8 @@ function buildAlien(kind) {
     const sting = part(geo.cone, toothMat, 0.25, 0.9, 0.25, 0, 0.3, -0.6); sting.rotation.x = -2.2; abd[abd.length - 1].add(sting);
   }
   g.traverse((o) => { if (o.isMesh && o.material !== eyeMat && o.material !== pupilMat) o.castShadow = true; });
+  const skip = new Set([U.sac, U.core].filter(Boolean)); if (U.jaw && U.jawAxis === 'y') skip.add(U.jaw);
+  mergeStatic(g, kind, skip);
   g.userData = U;
   return g;
 }
@@ -1465,3 +1523,5 @@ requestAnimationFrame(frame);
 
 window.addEventListener('aboutopen', () => { if (G.mode === 'play' && !G.modal) pause(); });
 window.__siege = { daylight, gfx, viewm, D, step: (dt) => { G.time += dt; updateAliens(dt); updateProjectiles(dt); updatePickups(dt); updateWaves(dt); }, G, P, aliens, renderer, scene, camera, buildAlien, animateAlien, TYPES, gyro, aim, notify, assist };
+guardRelock(canvas, ['resumeBtn', 'restartBtn', 'restartBtn2', 'startBtn', 'shopClose', 'perks']);
+window.bootReady?.();
