@@ -18,7 +18,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/game.css">
   <link rel="stylesheet" href="../css/warehouse.css">
-  <script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js" } }</script>
+  <script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js", "three/addons/": "../vendor/three-addons/" } }</script>
 </head>
 <body data-game="warehouse">
   <canvas id="stage" aria-label="Warehouse floor"></canvas>
@@ -78,6 +78,7 @@
         <dt><kbd>O</kbd> · <kbd>Space</kbd> · <kbd>1</kbd>–<kbd>3</kbd></dt><dd>Office · pause · speed</dd>
         <dt>Right-drag · wheel</dt><dd>Rotate · zoom the camera</dd>
       </dl>
+      <div class="gfx-settings"></div>
       <div class="actions">
         <button class="btn btn-solid" id="startBtn">Clock in</button>
         <a class="btn" href="../index.html#play">Back</a>

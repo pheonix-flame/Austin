@@ -1,12 +1,15 @@
+import { themed, applyPageTheme } from '../theme.js';
 import { INSTRUMENTS, TIMEFRAMES, Simulator, DerivClient, barsPerYear } from './data.js';
 import * as M from './math.js';
 
 const $ = (id) => document.getElementById(id);
-const C = {
+applyPageTheme();
+const C = themed({
   bg: '#141413', grid: '#22221f', text: '#ecebe4', muted: '#9b998f', faint: '#6a6862',
   accent: '#ff5b1f', ok: '#8fd18a', warn: '#ffc857', blue: '#8ab4ff',
   bull: 'rgba(143,209,138,.08)', bear: 'rgba(255,91,31,.08)',
-};
+  line25: 'rgba(236,235,228,.25)', line30: 'rgba(236,235,228,.3)', bar: '#3a3a36', bar2: '#2f2f2b', bg0: '#0d0d0c', band: 'rgba(255,255,255,.04)',
+}, { bg: '#ffffff', text: '#1c1b18', muted: '#5b584f', faint: '#8a867b', grid: '#e9e6dc', accent: '#e04a12', ok: '#2c8a3a', warn: '#a86f00', blue: '#2f6fd6', line25: 'rgba(28,27,24,.25)', line30: 'rgba(28,27,24,.3)', bar: '#cdc8bb', bar2: '#dad6cb', bg0: '#f3f1ea', band: 'rgba(0,0,0,.035)', bull: 'rgba(44,138,58,.07)', bear: 'rgba(224,74,18,.07)' });
 const NOTIONAL = 10000;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -269,7 +272,7 @@ function drawChart(cfg) {
 
   const last = candles[to - 1];
   const ly = Y(last.close);
-  ctx.strokeStyle = 'rgba(236,235,228,.25)'; ctx.setLineDash([2, 3]);
+  ctx.strokeStyle = C.line25; ctx.setLineDash([2, 3]);
   ctx.beginPath(); ctx.moveTo(padL, ly); ctx.lineTo(w - padR, ly); ctx.stroke(); ctx.setLineDash([]);
   ctx.fillStyle = cfg.tagColor || (last.close >= last.open ? C.ok : C.accent);
   ctx.fillRect(w - padR + 2, ly - 10, padR - 4, 20);
@@ -307,7 +310,7 @@ function drawChart(cfg) {
 
   const hv = S.hover;
   if (hv >= from && hv < to && candles[hv]) {
-    ctx.strokeStyle = 'rgba(236,235,228,.3)'; ctx.lineWidth = 1;
+    ctx.strokeStyle = C.line30; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(Math.round(X(hv)) + 0.5, pTop); ctx.lineTo(Math.round(X(hv)) + 0.5, h - axisH); ctx.stroke();
   }
 }
@@ -457,7 +460,7 @@ function drawDist(r) {
   const base = h - 14, X = (z) => ((z - lo) / (hi - lo)) * w, Yd = (v) => base - (v / maxD) * (base - 6);
   dens.forEach((v, i) => {
     const z = lo + (i + 0.5) * bwid;
-    ctx.fillStyle = Math.abs(z) > 3 ? C.accent : '#3a3a36';
+    ctx.fillStyle = Math.abs(z) > 3 ? C.accent : C.bar;
     ctx.fillRect(X(lo + i * bwid) + 1, Yd(v), w / bins - 2, base - Yd(v));
   });
   ctx.strokeStyle = C.warn; ctx.lineWidth = 1.5; ctx.beginPath();
@@ -566,7 +569,7 @@ function drawHist(cv, sorted, markers) {
   const bins = 36, counts = new Array(bins).fill(0);
   sorted.forEach((s) => counts[Math.min(bins - 1, Math.floor(((s - lo) / (hi - lo)) * bins))]++);
   const maxC = Math.max(...counts), base = h - 18, X = (v) => ((v - lo) / (hi - lo)) * w;
-  counts.forEach((c, i) => { const bh = (c / maxC) * (base - 30); ctx.fillStyle = '#2f2f2b'; ctx.fillRect((i * w) / bins + 1, base - bh, w / bins - 2, bh); });
+  counts.forEach((c, i) => { const bh = (c / maxC) * (base - 30); ctx.fillStyle = C.bar2; ctx.fillRect((i * w) / bins + 1, base - bh, w / bins - 2, bh); });
   ctx.font = '10px "JetBrains Mono", monospace'; ctx.fillStyle = C.faint; ctx.textBaseline = 'top';
   const lstep = Math.max(1, Math.ceil((hi - lo) / 8));
   for (let v = Math.ceil(lo / lstep) * lstep; v <= hi; v += lstep) ctx.fillText(String(v), X(v) - 3, base + 4);
@@ -596,7 +599,7 @@ function drawHeat() {
   ctx.font = '10px "JetBrains Mono", monospace';
   hs.grid.forEach((row, j) => row.forEach((v, i) => {
     const x = padL + i * cw, y = padT + (rows - 1 - j) * rh;
-    if (!isFinite(v)) { ctx.fillStyle = '#0d0d0c'; ctx.fillRect(x + 1, y + 1, cw - 2, rh - 2); return; }
+    if (!isFinite(v)) { ctx.fillStyle = C.bg0; ctx.fillRect(x + 1, y + 1, cw - 2, rh - 2); return; }
     const t = Math.min(1, Math.abs(v) / m);
     ctx.fillStyle = v >= 0 ? `rgba(143,209,138,${0.12 + t * 0.8})` : `rgba(255,91,31,${0.12 + t * 0.8})`;
     ctx.fillRect(x + 1, y + 1, cw - 2, rh - 2);
@@ -696,7 +699,7 @@ function drawPnlHist(pnl, var95, var99) {
   const lo = pnl[0], hi = pnl[pnl.length - 1], bins = 40, counts = new Array(bins).fill(0);
   pnl.forEach((x) => counts[Math.min(bins - 1, Math.floor(((x - lo) / (hi - lo || 1)) * bins))]++);
   const mx = Math.max(...counts), base = h - 16, X = (v) => ((v - lo) / (hi - lo || 1)) * w;
-  counts.forEach((c, i) => { const v = lo + ((i + 0.5) / bins) * (hi - lo); ctx.fillStyle = v < var99 ? C.accent : v < var95 ? 'rgba(255,91,31,.55)' : '#3a3a36'; const bh = (c / mx) * (base - 6); ctx.fillRect((i * w) / bins + 1, base - bh, w / bins - 2, bh); });
+  counts.forEach((c, i) => { const v = lo + ((i + 0.5) / bins) * (hi - lo); ctx.fillStyle = v < var99 ? C.accent : v < var95 ? 'rgba(255,91,31,.55)' : C.bar; const bh = (c / mx) * (base - 6); ctx.fillRect((i * w) / bins + 1, base - bh, w / bins - 2, bh); });
   ctx.font = '10px "JetBrains Mono", monospace'; ctx.fillStyle = C.faint; ctx.textBaseline = 'top';
   ctx.fillText(money(lo), 2, base + 3); const t = money(hi); ctx.fillText(t, w - ctx.measureText(t).width - 2, base + 3);
   ctx.strokeStyle = C.text; ctx.beginPath(); ctx.moveTo(X(0), 4); ctx.lineTo(X(0), base); ctx.stroke();

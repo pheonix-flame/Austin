@@ -1,4 +1,4 @@
-const VERSION = 'ao-v12';
+const VERSION = 'ao-v13';
 const CORE = [
   './',
   './assets/favicon.svg',
@@ -30,6 +30,12 @@ const CORE = [
   './js/arena/weapons.js',
   './js/arena/world.js',
   './js/builds.js',
+  './js/clock.js',
+  './js/daylight.js',
+  './js/theme.js',
+  './js/gfx/guns.js',
+  './js/gfx/materials.js',
+  './js/gfx/quality.js',
   './js/content.js',
   './js/controls.js',
   './js/notify.js',
@@ -54,6 +60,19 @@ const CORE = [
   './games/warehouse.webmanifest',
   './vendor/peerjs.min.js',
   './vendor/three.module.min.js',
+  './vendor/three-addons/objects/Sky.js',
+  './vendor/three-addons/postprocessing/EffectComposer.js',
+  './vendor/three-addons/postprocessing/MaskPass.js',
+  './vendor/three-addons/postprocessing/OutputPass.js',
+  './vendor/three-addons/postprocessing/Pass.js',
+  './vendor/three-addons/postprocessing/RenderPass.js',
+  './vendor/three-addons/postprocessing/ShaderPass.js',
+  './vendor/three-addons/postprocessing/UnrealBloomPass.js',
+  './vendor/three-addons/shaders/CopyShader.js',
+  './vendor/three-addons/shaders/LuminosityHighPassShader.js',
+  './vendor/three-addons/shaders/OutputShader.js',
+  './vendor/three-addons/geometries/RoundedBoxGeometry.js',
+  './vendor/three-addons/utils/BufferGeometryUtils.js',
 ];
 
 self.addEventListener('install', (e) => {

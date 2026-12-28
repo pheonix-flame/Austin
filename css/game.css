@@ -152,3 +152,22 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 2px 6px; border: 1px s
 .install-btn[hidden] { display: none; }
 .install-tip { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 90; width: min(340px, calc(100vw - 32px)); background: rgba(13,13,12,.96); border: 1px solid var(--accent); border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.5; color: var(--text); }
 .install-tip[hidden] { display: none; }
+.gfx-settings { display: grid; gap: 10px; margin-bottom: 14px; }
+.gfx-settings .gfx-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+.gfx-settings .seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 10px; padding: 3px; background: var(--bg); }
+.gfx-settings .seg button { font: 500 13px var(--sans); padding: 6px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); cursor: pointer; }
+.gfx-settings .seg button[aria-pressed="true"] { background: var(--text); color: #111; }
+html[data-theme="light"] {
+  --bg: #f3f1ea; --bg-2: #ffffff; --bg-3: #e8e5dc;
+  --line: #dcd8cd; --line-2: #c7c2b4;
+  --text: #1c1b18; --muted: #5b584f; --faint: #8a867b;
+  --accent: #e04a12; --accent-2: #b4501e; --ok: #2c8a3a; --warn: #9c6400;
+  color-scheme: light;
+}
+html[data-theme="light"] .back, html[data-theme="light"] .about-btn, html[data-theme="light"] .src-chip { background: rgba(255,255,255,.85); }
+html[data-theme="light"] .about-btn { border-color: rgba(180,80,30,.35); }
+html[data-theme="light"] .overlay { background: rgba(236,233,224,.78); }
+html[data-theme="light"] .btn-solid, html[data-theme="light"] .chip[aria-checked="true"], html[data-theme="light"] .seg button[aria-pressed="true"], html[data-theme="light"] .layout-bar button.done { color: #fff; }
+html[data-theme="light"] .btn-solid kbd { border-color: rgba(255,255,255,.4); }
+html[data-theme="light"] .invbar, html[data-theme="light"] .flowbar { background: rgba(0,0,0,.06); }
+html[data-theme="light"] .toast[data-pos] { text-shadow: 0 1px 2px rgba(255,255,255,.8); }

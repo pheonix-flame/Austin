@@ -1,5 +1,7 @@
+import { themed, applyPageTheme } from './theme.js';
 const $ = (id) => document.getElementById(id);
-const C = { text: '#ecebe4', muted: '#9b998f', faint: '#6a6862', grid: '#22221f', accent: '#ff5b1f', ok: '#8fd18a', warn: '#ffc857', blue: '#8ab4ff' };
+applyPageTheme();
+const C = themed({ text: '#ecebe4', muted: '#9b998f', faint: '#6a6862', grid: '#22221f', accent: '#ff5b1f', ok: '#8fd18a', warn: '#ffc857', blue: '#8ab4ff', line25: 'rgba(236,235,228,.25)', line30: 'rgba(236,235,228,.3)', bar: '#3a3a36', bar2: '#2f2f2b', bg0: '#0d0d0c', band: 'rgba(255,255,255,.04)' }, { text: '#1c1b18', muted: '#5b584f', faint: '#8a867b', grid: '#e9e6dc', accent: '#e04a12', ok: '#2c8a3a', warn: '#a86f00', blue: '#2f6fd6', line25: 'rgba(28,27,24,.25)', line30: 'rgba(28,27,24,.3)', bar: '#cdc8bb', bar2: '#dad6cb', bg0: '#f3f1ea', band: 'rgba(0,0,0,.035)' });
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
@@ -108,7 +110,7 @@ function drawKelly() {
     ctx.strokeStyle = C.grid; ctx.beginPath(); ctx.moveTo(8, Y(v)); ctx.lineTo(w - pad, Y(v)); ctx.stroke();
     ctx.fillStyle = C.faint; ctx.textBaseline = 'middle'; ctx.fillText(v >= 1000 ? (v / 1000) + 'k' : String(v), w - pad + 6, Y(v));
   }
-  ctx.strokeStyle = 'rgba(236,235,228,.3)'; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(8, Y(START)); ctx.lineTo(w - pad, Y(START)); ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle = C.line30; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(8, Y(START)); ctx.lineTo(w - pad, Y(START)); ctx.stroke(); ctx.setLineDash([]);
   [...K.players].reverse().forEach((p) => {
     ctx.strokeStyle = p.color; ctx.lineWidth = p.width || 1.4; ctx.beginPath();
     p.w.forEach((v, i) => (i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v))));

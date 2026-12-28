@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { createDaylight } from './daylight.js';
+import { createGfx, mountGfxSettings } from './gfx/quality.js';
+import { Batch, mat as pbr, surface, TILE, container, propMats, rounded, setAnisotropy } from './gfx/materials.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = window.matchMedia('(pointer: coarse)').matches;
@@ -188,18 +191,15 @@ const canvas = $('stage');
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch }); }
 catch { document.querySelector('#intro .panel p').textContent = 'This simulation needs WebGL, which is not available in this browser.'; $('startBtn').disabled = true; throw new Error('no webgl'); }
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouch ? 1.5 : 2));
-renderer.shadowMap.enabled = !isTouch; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x15171a);
-scene.fog = new THREE.Fog(0x15171a, 70, 140);
 const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 400);
-const hemi = new THREE.HemisphereLight(0xfff1dc, 0x2a2a30, 0.9); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xffffff, 1.3); sun.position.set(-20, 40, 25); sun.castShadow = true;
-Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 35, bottom: -35, near: 1, far: 120 }); sun.shadow.mapSize.set(2048, 2048);
-scene.add(sun);
+const gfx = createGfx(renderer, scene, camera, { isTouch, onLevel: (q) => { daylight.key.castShadow = q >= 1; daylight.setShadow(44, q >= 2 ? 2048 : 1024); nightLights.forEach((l) => (l.visible = q >= 1)); } });
+setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+const daylight = createDaylight(renderer, scene, { radius: 180, fog: [90, 220], shadowRange: 44, indoorNight: true, hemi: 0.6, sunDist: 110 });
+const hemi = { set intensity(v) { daylight.setHemi(0.6 * v / 0.9); }, color: { setHex() {} } };
+const nightLights = [];
+const ORIGIN = new THREE.Vector3();
 
 const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, ...o });
 const boxGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -209,7 +209,7 @@ function box(w, h, d, m, x, y, z, parent = scene, shadow = true) {
 const colliders = [];
 const solid = (x, z, w, d) => colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
 
-const W = 68, D = 44;
+const W = 68, D = 44, WB = new Batch();
 {
   const c = document.createElement('canvas'); c.width = 1360; c.height = 880; const g = c.getContext('2d');
   g.fillStyle = '#3a3b3d'; g.fillRect(0, 0, c.width, c.height);
@@ -226,12 +226,15 @@ const W = 68, D = 44;
   });
   g.fillStyle = 'rgba(255,200,87,.22)'; const [wx0, wz0] = toPx(-33, 13.6), [wx1, wz1] = toPx(33, 15.4); g.fillRect(wx0, wz0, wx1 - wx0, wz1 - wz0);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 }));
+  const cs = surface('concrete'), nm = cs.normalMap.clone(), rm = cs.roughnessMap.clone();
+  [nm, rm].forEach((x) => { x.repeat.set(W / 3, D / 3); x.needsUpdate = true; });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map: t, normalMap: nm, roughnessMap: rm, roughness: 0.62, normalScale: new THREE.Vector2(0.6, 0.6) }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; floor.name = 'floor'; scene.add(floor);
-  const yard = new THREE.Mesh(new THREE.PlaneGeometry(200, 140), mat(0x1e2022, { roughness: 1 }));
+  const yg = new THREE.PlaneGeometry(200, 140), yuv = yg.attributes.uv; for (let i = 0; i < yuv.count; i++) yuv.setXY(i, yuv.getX(i) * 200 / TILE.asphalt, yuv.getY(i) * 140 / TILE.asphalt);
+  const yard = new THREE.Mesh(yg, pbr('asphalt', { color: 0xffffff }));
   yard.rotation.x = -Math.PI / 2; yard.position.y = -0.02; yard.name = 'floor'; scene.add(yard);
 }
-const wallM = mat(0x5b5e63), bumper = mat(0xffc857);
+const wallM = pbr('panel', { color: 0x9da0a5 }), bumper = pbr('micro', { color: 0xffc22e, roughness: 0.55, normal: 0.2 });
 box(W, 1.6, 0.4, wallM, 0, 0.8, -D / 2); box(W, 1.6, 0.4, wallM, 0, 0.8, D / 2);
 solid(0, -D / 2, W, 0.6); solid(0, D / 2, W, 0.6);
 [-1, 1].forEach((side) => {
@@ -246,16 +249,34 @@ solid(0, -D / 2, W, 0.6); solid(0, D / 2, W, 0.6);
   doors.forEach((z, i) => {
     if (i === 1 && side < 0) return;
     const tx = x + side * 7.5;
-    box(11, 3.6, 3, mat(side < 0 ? 0xd9d6cf : 0x8a2f2a), tx, 2.1, z);
-    box(2.6, 2.6, 2.8, mat(0x2b2e33), tx + side * 6.8, 1.6, z);
+    container(WB, tx, z, 11, 2.7, 3, side < 0 ? 0xd9d6cf : 0x8a2f2a, 0.75);
+    [-3.6, -2.4, 3.6].forEach((dx) => [-1, 1].forEach((s2) => WB.add(propMats().tyre, new THREE.CylinderGeometry(0.42, 0.42, 0.3, 16).rotateX(Math.PI / 2), tx + side * dx, 0.42, z + s2 * 1.15)));
+    const cx = tx + side * 6.9;
+    WB.add(pbr('micro', { color: side < 0 ? 0x2d4f7a : 0xd9d6cf, roughness: 0.3, metalness: 0.5, normal: 0.1 }), rounded(2.4, 2.4, 2.6, 0.18, 3), cx, 1.75, z);
+    WB.add(propMats().glass, rounded(0.08, 0.9, 2.2, 0.03, 1), cx + side * 1.22, 2.3, z);
+    [-1, 1].forEach((s2) => WB.add(propMats().tyre, new THREE.CylinderGeometry(0.45, 0.45, 0.32, 16).rotateX(Math.PI / 2), cx, 0.45, z + s2 * 1.15));
+    WB.add(propMats().trim, new THREE.BoxGeometry(0.2, 0.5, 2.7), cx + side * 1.25, 0.75, z);
   });
 });
-[[-34, -22], [34, -22], [-34, 22], [34, 22], [0, -22], [0, 22]].forEach(([x, z]) => box(0.8, 7, 0.8, mat(0x45484d), x, 3.5, z));
+[[-34, -22], [34, -22], [-34, 22], [34, 22], [0, -22], [0, 22]].forEach(([x, z]) => { WB.box(pbr('concrete', { color: 0x9a968f }), x, 4, z, 0.8, 8, 0.8, TILE.concrete); WB.box(bumper, x, 0.6, z, 0.84, 1.2, 0.84, 1); });
+{
+  const steel = pbr('micro', { color: 0x5d6268, roughness: 0.5, metalness: 0.7, normal: 0.1 }), fix = new THREE.MeshStandardMaterial({ color: 0xeef2f6, emissive: 0xfff3e0, emissiveIntensity: 0, roughness: 0.3 });
+  daylight.glow(fix, 5, 0.06);
+  for (let x = -30; x <= 30; x += 10) { WB.box(steel, x, 8.2, 0, 0.14, 0.32, D + 1, 1, 0, { noShadow: true }); }
+  WB.box(steel, 0, 8.45, -D / 2, W + 1, 0.22, 0.16, 1, 0, { noShadow: true }); WB.box(steel, 0, 8.45, D / 2, W + 1, 0.22, 0.16, 1, 0, { noShadow: true });
+  for (let x = -30; x <= 30; x += 10) for (let z = -15; z <= 15; z += 10) {
+    WB.add(steel, new THREE.CylinderGeometry(0.008, 0.008, 1.1, 4), x, 7.4, z, 0, 0, 0, { noShadow: true });
+    WB.add(propMats().lampHead, new THREE.CylinderGeometry(0.12, 0.34, 0.26, 16, 1, true), x, 6.75, z, 0, 0, 0, { noShadow: true });
+    WB.add(fix, new THREE.CircleGeometry(0.3, 16).rotateX(Math.PI / 2), x, 6.63, z, 0, 0, 0, { noShadow: true });
+  }
+  [[-20, -8], [20, 8], [-20, 10], [20, -10]].forEach(([x, z]) => { const l = new THREE.PointLight(0xfff0dc, 0, 30, 1.6); l.position.set(x, 6.3, z); scene.add(l); daylight.lamp(l, 60); nightLights.push(l); });
+}
 
-const rackUp = new THREE.InstancedMesh(boxGeo, mat(0x2f62b5, { metalness: 0.3 }), 400);
-const rackBeam = new THREE.InstancedMesh(boxGeo, mat(0xff7a3a, { metalness: 0.3 }), 400);
-const palletBox = new THREE.InstancedMesh(boxGeo, mat(0xb08a5a), 600);
-[rackUp, rackBeam, palletBox].forEach((m) => { m.castShadow = true; m.receiveShadow = true; m.count = 0; scene.add(m); });
+const rackUp = new THREE.InstancedMesh(boxGeo, pbr('micro', { color: 0x2f62b5, metalness: 0.45, roughness: 0.42, normal: 0.1 }), 400);
+const rackBeam = new THREE.InstancedMesh(boxGeo, pbr('micro', { color: 0xff7a3a, metalness: 0.45, roughness: 0.42, normal: 0.1 }), 400);
+const palletBox = new THREE.InstancedMesh(boxGeo, pbr('cardboard', { color: 0xffffff }), 600);
+const palletWood = new THREE.InstancedMesh(boxGeo, pbr('crate', { color: 0xd8c3a0 }), 600);
+[rackUp, rackBeam, palletBox, palletWood].forEach((m) => { m.castShadow = true; m.receiveShadow = true; m.count = 0; scene.add(m); });
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
 function inst(im, x, y, z, w, h, d) { _m4.compose(_p.set(x, y, z), _q.identity(), _s.set(w, h, d)); im.setMatrixAt(im.count++, _m4); }
 [-17, -13.5, -9.5, -6].forEach((x) => {
@@ -264,12 +285,12 @@ function inst(im, x, y, z, w, h, d) { _m4.compose(_p.set(x, y, z), _q.identity()
     [-0.55, 0.55].forEach((dx) => [-1.2, 1.2].forEach((dz) => inst(rackUp, x + dx, 2, z + dz, 0.12, 4, 0.12)));
     [0.9, 2.2, 3.5].forEach((y) => {
       inst(rackBeam, x, y, z - 1.2, 1.25, 0.1, 0.1); inst(rackBeam, x, y, z + 1.2, 1.25, 0.1, 0.1);
-      if (Math.random() < 0.8) inst(palletBox, x, y + 0.45, z + rand(-0.5, 0.5), 1, 0.8, 1.6);
+      if (Math.random() < 0.8) { const dz = rand(-0.5, 0.5); inst(palletWood, x, y + 0.11, z + dz, 1.1, 0.12, 1.7); inst(palletBox, x, y + 0.57, z + dz, 1, 0.8, 1.6); }
     });
   }
   solid(x, -7.3, 1.4, 12.4); solid(x, 7.3, 1.4, 12.4);
 });
-const benchM = mat(0x8c8f94, { metalness: 0.4 }), topM = mat(0xc9b28a);
+const benchM = pbr('micro', { color: 0x8c8f94, metalness: 0.6, roughness: 0.4, normal: 0.1 }), topM = pbr('crate', { color: 0xe8d2b0 });
 for (let z = -8; z <= 8; z += 4) { box(3, 0.1, 1.2, topM, 16, 0.95, z); box(3, 0.9, 0.1, benchM, 16, 0.45, z - 0.5); box(0.4, 0.6, 0.4, mat(0xd9d6cf), 15, 1.3, z); solid(16, z, 3, 1.2); }
 for (let z = -10; z <= 10; z += 5) { box(4, 0.8, 2, mat(0x6b6f75), 28, 0.4, z); solid(28, z, 4, 2); }
 const OFFICE_POS = [-26, 18.5];
@@ -277,10 +298,11 @@ const glass = new THREE.MeshStandardMaterial({ color: 0x9fc3e0, transparent: tru
 box(12, 2.6, 0.15, glass, -26, 1.3, 15.6, scene, false); solid(-29, 15.6, 6, 0.4); solid(-21.5, 15.6, 3, 0.4);
 box(0.15, 2.6, 6, glass, -20, 1.3, 18.7, scene, false); solid(-20, 18.7, 0.4, 6);
 const officeScreen = box(3, 1.6, 0.1, new THREE.MeshBasicMaterial({ color: 0x1b1d22 }), -26, 1.8, 21.6, scene, false);
-for (let i = 0; i < 3; i++) { box(1.6, 0.75, 0.8, mat(0xe8e4dc), -30 + i * 2.4, 0.38, 19.5); }
+for (let i = 0; i < 3; i++) { box(1.6, 0.75, 0.8, mat(0xbfbab0), -30 + i * 2.4, 0.38, 19.5); }
 box(4, 1, 1.4, mat(0x4a5d72), 27, 0.5, 19.5); box(2, 2.2, 0.8, mat(0x2b2e33), 30.5, 1.1, 20.6);
 
-const queueMesh = new THREE.InstancedMesh(boxGeo, mat(0xd9b27a), 80); queueMesh.castShadow = true; scene.add(queueMesh);
+WB.build(scene);
+const queueMesh = new THREE.InstancedMesh(boxGeo, pbr('cardboard', { color: 0xffffff }), 80); queueMesh.castShadow = true; scene.add(queueMesh);
 function updateQueue() {
   const n = Math.min(80, Math.round(S.backlog / 12)); queueMesh.count = n;
   for (let i = 0; i < n; i++) { const col = i % 8, row = Math.floor(i / 8) % 5, lay = Math.floor(i / 40); _m4.compose(_p.set(-1.2 + col * 0.95, 0.35 + lay * 0.7, 11.2 + row * 0.5), _q.identity(), _s.set(0.8, 0.6, 0.42)); queueMesh.setMatrixAt(i, _m4); }
@@ -288,7 +310,7 @@ function updateQueue() {
 }
 
 const upgradeGroups = {};
-const conveyorBoxes = new THREE.InstancedMesh(boxGeo, mat(0xc79a5a), 40); conveyorBoxes.count = 0; scene.add(conveyorBoxes);
+const conveyorBoxes = new THREE.InstancedMesh(boxGeo, pbr('cardboard', { color: 0xffffff }), 40); conveyorBoxes.castShadow = true; conveyorBoxes.count = 0; scene.add(conveyorBoxes);
 const amrs = [];
 function showUpgrade(id) {
   const g = new THREE.Group(); scene.add(g); upgradeGroups[id] = g;
@@ -315,7 +337,7 @@ const capsule = new THREE.CapsuleGeometry(0.28, 0.9, 4, 8), headG = new THREE.Sp
 const skin = [0x8d5524, 0xc68642, 0x5c3a21, 0xe0ac69, 0x3b2219].map((c) => mat(c));
 function person(color) {
   const g = new THREE.Group();
-  const b = new THREE.Mesh(capsule, mat(color)); b.position.y = 0.75; b.castShadow = true; g.add(b);
+  const b = new THREE.Mesh(capsule, pbr('cloth', { color, normal: 1.2 })); b.position.y = 0.75; b.castShadow = true; g.add(b);
   const h = new THREE.Mesh(headG, pick(skin)); h.position.y = 1.55; h.castShadow = true; g.add(h);
   const carry = box(0.45, 0.35, 0.35, mat(0xc79a5a), 0, 1.0, 0.35, g); carry.visible = false;
   g.userData.carry = carry; scene.add(g); return g;
@@ -704,7 +726,8 @@ $('startBtn').addEventListener('click', start);
 
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
+  gfx.watch(raw, !!(S && S.running));
   if (S && S.running) {
     updatePlayer(dt);
     if (S.speed > 0 && !modalOpen()) {
@@ -729,13 +752,14 @@ function frame(now) {
   if (S) S.anomalies.forEach((a) => { a.marker.userData.cone.position.y = 3 + Math.sin(now / 200) * 0.3; a.marker.userData.ring.scale.setScalar(1 + (now / 800) % 1); a.marker.userData.ring.material.opacity = 1 - (now / 800) % 1; });
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('on'); }
   updateLabels();
-  renderer.render(scene, camera);
+  daylight.update(dt, camera.position, ORIGIN);
+  gfx.render();
   requestAnimationFrame(frame);
 }
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
-window.addEventListener('resize', resize); resize();
+function resize() { gfx.resize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+window.addEventListener('resize', resize); resize(); gfx.apply(); mountGfxSettings();
 requestAnimationFrame(frame);
 let speedBeforeAbout = null;
 window.addEventListener('aboutopen', () => { if (S?.running && !modalOpen()) { speedBeforeAbout = S.speed; setSpeed(0); } });
 window.addEventListener('aboutclose', () => { if (S?.running && speedBeforeAbout !== null && !modalOpen()) setSpeed(speedBeforeAbout || 1); speedBeforeAbout = null; });
-window.__wh = { get S() { return S; }, hourTick, spawnAnomaly, openOffice, buy, endOfDay, capacity, bottleneck, modernisation };
+window.__wh = { daylight, gfx, renderer, scene, camera, get S() { return S; }, hourTick, spawnAnomaly, openOffice, buy, endOfDay, capacity, bottleneck, modernisation };

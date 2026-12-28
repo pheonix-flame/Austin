@@ -1,5 +1,7 @@
+import { themed, applyPageTheme } from './theme.js';
 const $ = (id) => document.getElementById(id);
-const C = { text: '#ecebe4', muted: '#9b998f', faint: '#6a6862', grid: '#22221f', accent: '#ff5b1f', ok: '#8fd18a', warn: '#ffc857', blue: '#8ab4ff', bg: '#141413' };
+applyPageTheme();
+const C = themed({ text: '#ecebe4', muted: '#9b998f', faint: '#6a6862', grid: '#22221f', accent: '#ff5b1f', ok: '#8fd18a', warn: '#ffc857', blue: '#8ab4ff', bg: '#141413', line25: 'rgba(236,235,228,.25)', line30: 'rgba(236,235,228,.3)', bar: '#3a3a36', bar2: '#2f2f2b', bg0: '#0d0d0c', band: 'rgba(255,255,255,.04)' }, { bg: '#ffffff', text: '#1c1b18', muted: '#5b584f', faint: '#8a867b', grid: '#e9e6dc', accent: '#e04a12', ok: '#2c8a3a', warn: '#a86f00', blue: '#2f6fd6', line25: 'rgba(28,27,24,.25)', line30: 'rgba(28,27,24,.3)', bar: '#cdc8bb', bar2: '#dad6cb', bg0: '#f3f1ea', band: 'rgba(0,0,0,.035)' });
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const px = (t) => (t / 100).toFixed(2);
@@ -219,7 +221,7 @@ function drawChart(reveal) {
   const Y = (v) => top + (1 - (v - lo) / (hi - lo)) * pH;
   for (let k = 0; k <= 4; k++) { const v = lo + ((hi - lo) * k) / 4; ctx.strokeStyle = C.grid; ctx.beginPath(); ctx.moveTo(8, Y(v)); ctx.lineTo(w - padR, Y(v)); ctx.stroke(); ctx.fillStyle = C.faint; ctx.textBaseline = 'middle'; ctx.fillText(px(v), w - padR + 6, Y(v)); }
   const band = (key, color) => { ctx.strokeStyle = color; ctx.lineWidth = 1.3; ctx.beginPath(); let pen = false; R.quotes.forEach((q, i) => { const v = q[key]; if (v === null) { pen = false; return; } pen ? ctx.lineTo(X(i + 1), Y(v)) : (ctx.moveTo(X(i + 1), Y(v)), (pen = true)); }); ctx.stroke(); };
-  ctx.fillStyle = 'rgba(255,255,255,.04)';
+  ctx.fillStyle = C.band;
   R.quotes.forEach((q, i) => { if (q.bid !== null && q.ask !== null) ctx.fillRect(X(i + 1) - 1, Y(q.ask), X(i + 2) - X(i + 1) + 1, Y(q.bid) - Y(q.ask)); });
   band('bid', C.ok); band('ask', C.accent);
   const line = (arr, color, wdt, dash) => { ctx.strokeStyle = color; ctx.lineWidth = wdt; ctx.setLineDash(dash || []); ctx.beginPath(); arr.forEach((v, i) => (i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v)))); ctx.stroke(); ctx.setLineDash([]); };
@@ -241,7 +243,7 @@ function drawChart(reveal) {
   invSeries[invSeries.length - 1] = R.agents.you.inv;
   ctx.fillStyle = 'rgba(143,209,138,.25)';
   invSeries.forEach((v, t) => { ctx.fillStyle = v >= 0 ? 'rgba(143,209,138,.35)' : 'rgba(255,91,31,.35)'; ctx.fillRect(X(t), Math.min(IY(0), IY(v)), Math.max(1, X(1) - X(0)), Math.abs(IY(v) - IY(0))); });
-  ctx.strokeStyle = 'rgba(236,235,228,.25)'; ctx.beginPath(); ctx.moveTo(X(R.t), top); ctx.lineTo(X(R.t), h - 6); ctx.stroke();
+  ctx.strokeStyle = C.line25; ctx.beginPath(); ctx.moveTo(X(R.t), top); ctx.lineTo(X(R.t), h - 6); ctx.stroke();
 }
 
 function drawMarkouts(res) {

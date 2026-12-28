@@ -1,20 +1,23 @@
 import * as THREE from 'three';
+import { mat } from '../gfx/materials.js';
+import { makeGun } from '../gfx/guns.js';
 
 const cap = new THREE.CapsuleGeometry(0.5, 1, 4, 10), sph = new THREE.SphereGeometry(1, 16, 12), box = new THREE.BoxGeometry(1, 1, 1);
 const skinTones = [0x8d5524, 0xc68642, 0x5c3a21, 0xe0ac69, 0x3b2219];
-const GUN_LEN = { pistol: 0.25, smg: 0.45, ar: 0.7, shotgun: 0.75, sniper: 1.05 };
 
 export function makeSoldier(color) {
   const g = new THREE.Group();
-  const kit = new THREE.MeshStandardMaterial({ color: 0x2c3036, roughness: 0.8 });
-  const vest = new THREE.MeshStandardMaterial({ color, roughness: 0.6 });
-  const skin = new THREE.MeshStandardMaterial({ color: skinTones[Math.floor(Math.random() * skinTones.length)], roughness: 0.7 });
-  const gunMat = new THREE.MeshStandardMaterial({ color: 0x1d1f22, roughness: 0.5, metalness: 0.5 });
+  const kit = mat('cloth', { color: 0x3a3f36, normal: 1.2 });
+  const vest = mat('cloth', { color, normal: 1.4 });
+  const skin = new THREE.MeshStandardMaterial({ color: skinTones[Math.floor(Math.random() * skinTones.length)], roughness: 0.62 });
+  const boot = mat('micro', { color: 0x1b1a18, roughness: 0.7 }), strap = mat('cloth', { color: 0x23251f });
   const part = (geo, mat, s, p, parent = g) => { const m = new THREE.Mesh(geo, mat); m.scale.set(...s); m.position.set(...p); m.castShadow = true; parent.add(m); return m; };
-  const legs = [-1, 1].map((sx) => { const hip = new THREE.Group(); hip.position.set(sx * 0.13, 0.9, 0); g.add(hip); part(cap, kit, [0.2, 0.45, 0.2], [0, -0.45, 0], hip); part(box, kit, [0.16, 0.1, 0.3], [0, -0.88, 0.06], hip); return hip; });
+  const legs = [-1, 1].map((sx) => { const hip = new THREE.Group(); hip.position.set(sx * 0.13, 0.9, 0); g.add(hip); part(cap, kit, [0.2, 0.45, 0.2], [0, -0.45, 0], hip); part(box, boot, [0.16, 0.12, 0.3], [0, -0.88, 0.06], hip); return hip; });
   const torso = new THREE.Group(); torso.position.y = 0.95; g.add(torso);
   part(box, vest, [0.5, 0.6, 0.3], [0, 0.3, 0], torso);
-  part(box, kit, [0.52, 0.12, 0.32], [0, 0.02, 0], torso);
+  part(box, strap, [0.52, 0.1, 0.32], [0, 0.02, 0], torso);
+  [-0.13, 0, 0.13].forEach((x) => part(box, strap, [0.1, 0.14, 0.06], [x, 0.22, 0.17], torso));
+  part(box, kit, [0.36, 0.3, 0.1], [0, 0.34, -0.19], torso);
   const head = new THREE.Group(); head.position.y = 0.72; torso.add(head);
   part(sph, skin, [0.15, 0.17, 0.16], [0, 0, 0], head);
   part(new THREE.SphereGeometry(1, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), vest, [0.18, 0.15, 0.19], [0, 0.03, 0], head);
@@ -22,14 +25,15 @@ export function makeSoldier(color) {
   const arms = new THREE.Group(); arms.position.set(0, 0.48, 0.05); torso.add(arms);
   part(cap, vest, [0.13, 0.32, 0.13], [-0.2, -0.05, 0.18], arms).rotation.x = -1.3;
   part(cap, vest, [0.13, 0.32, 0.13], [0.2, -0.05, 0.18], arms).rotation.x = -1.3;
-  const gun = part(box, gunMat, [0.07, 0.1, 0.6], [0, -0.02, 0.45], arms);
-  g.userData = { legs, torso, head, arms, gun, vest, phase: Math.random() * 6 };
+  const gun = new THREE.Group(); gun.position.set(0.04, -0.02, 0.36); gun.rotation.y = Math.PI; arms.add(gun);
+  g.userData = { legs, torso, head, arms, gun, guns: {}, vest, phase: Math.random() * 6 };
   return g;
 }
 
 export function setSoldierWeapon(s, w) {
-  const L = GUN_LEN[w] || 0.5, gun = s.userData.gun;
-  gun.scale.z = L; gun.position.z = 0.2 + L / 2;
+  const u = s.userData;
+  if (!u.guns[w]) { const g = makeGun(w, { cast: true }); u.guns[w] = g.root; u.gun.add(g.root); }
+  Object.entries(u.guns).forEach(([k, r]) => (r.visible = k === w));
 }
 
 export function animateSoldier(s, speed, dt, pitch, alive, stance = 0) {

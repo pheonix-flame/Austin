@@ -11,6 +11,10 @@ import { createControls, createLayout, mountControlsPanel } from '../controls.js
 import { createNotify, mountNotifySettings } from '../notify.js';
 import { createAssist, mountAssistSettings } from '../assist.js';
 import * as ST from '../stance.js';
+import { createDaylight } from '../daylight.js';
+import { createGfx, mountGfxSettings } from '../gfx/quality.js';
+import { Viewmodel, makeGun } from '../gfx/guns.js';
+import { setAnisotropy } from '../gfx/materials.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = window.matchMedia('(pointer: coarse)').matches;
@@ -28,28 +32,23 @@ const hexCss = (c) => '#' + new THREE.Color(c).getHexString();
 
 const canvas = $('stage');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouch ? 1.5 : 2));
-renderer.shadowMap.enabled = !isTouch; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const scene = new THREE.Scene();
 const BASE_FOV = isTouch ? 80 : 75;
 const camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.05, 400); camera.rotation.order = 'YXZ'; scene.add(camera);
 
-const vm = new THREE.Group(); camera.add(vm);
-const gm = new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: 0.45, metalness: 0.6 }), gm2 = new THREE.MeshStandardMaterial({ color: 0x4b463f, roughness: 0.7 });
-const bx = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); return o; };
-const VIEW = {
-  pistol: () => [bx(0.07, 0.09, 0.3, gm, 0, 0, -0.05), bx(0.06, 0.14, 0.08, gm2, 0, -0.1, 0.05)],
-  smg: () => [bx(0.08, 0.1, 0.42, gm, 0, 0, -0.08), bx(0.05, 0.16, 0.06, gm2, 0, -0.12, -0.06), bx(0.06, 0.12, 0.1, gm2, 0, -0.08, 0.12)],
-  ar: () => [bx(0.08, 0.11, 0.72, gm, 0, 0, -0.2), bx(0.05, 0.17, 0.07, gm2, 0, -0.13, -0.12), bx(0.07, 0.13, 0.24, gm2, 0, -0.03, 0.2), bx(0.04, 0.05, 0.14, gm, 0, 0.09, -0.12)],
-  shotgun: () => [bx(0.09, 0.09, 0.66, gm, 0, 0, -0.18), bx(0.07, 0.07, 0.42, gm2, 0, -0.08, -0.22), bx(0.07, 0.14, 0.22, gm2, 0, -0.06, 0.2)],
-  sniper: () => [bx(0.08, 0.1, 0.95, gm, 0, 0, -0.3), (() => { const s = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.3, 12), gm); s.rotation.x = Math.PI / 2; s.position.set(0, 0.09, -0.12); return s; })(), bx(0.07, 0.15, 0.26, gm2, 0, -0.05, 0.25)],
-};
-const viewModels = {};
-Object.keys(WEAPONS).forEach((w) => { const g = new THREE.Group(); VIEW[w]().forEach((m) => g.add(m)); g.visible = false; vm.add(g); viewModels[w] = g; });
-const muzzle = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), new THREE.MeshBasicMaterial({ color: 0xffc070, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
-vm.add(muzzle);
-const MUZZLE_Z = { pistol: -0.24, smg: -0.32, ar: -0.6, shotgun: -0.54, sniper: -0.8 };
+const viewm = new Viewmodel(camera, Object.keys(WEAPONS));
+const vm = viewm.root;
+const muzzleLight = new THREE.PointLight(0xffb066, 0, 9, 2); camera.add(muzzleLight); muzzleLight.position.set(0.1, -0.05, -0.6);
+const gfx = createGfx(renderer, scene, camera, { isTouch, onLevel: (q) => applyLevel(q) });
+setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+const daylight = createDaylight(renderer, scene, { radius: 190, fog: [45, 170], shadowRange: 36, hemi: 0.5 });
+function applyLevel(q) {
+  daylight.key.castShadow = q >= 1;
+  daylight.setShadow(q >= 2 ? 40 : 32, q >= 2 ? 2048 : 1024);
+  const lamps = G?.world?.lamps || [];
+  lamps.forEach((l, i) => { l.visible = q >= 1; l.castShadow = q >= 2 && i < 2 && daylight.state.lamps > 0.5; });
+  muzzleLight.visible = q >= 1;
+}
 
 const tracers = [];
 for (let i = 0; i < 60; i++) {
@@ -85,7 +84,7 @@ let myName = store.get('fo-name', '') || 'Player' + Math.floor(Math.random() * 9
 function loadMap(id) {
   if (G.world) scene.remove(G.world.group);
   G.mapId = MAPS[id] ? id : 'foundry';
-  G.world = buildWorld(scene, MAPS[G.mapId], { shadows: !isTouch });
+  G.world = buildWorld(scene, MAPS[G.mapId], { dl: daylight }); applyLevel(gfx.level);
 }
 function clearPlayers() { for (const p of G.players.values()) removeVisual(p); G.players.clear(); }
 function addPlayer(id, name, bot = false, color) {
@@ -129,7 +128,7 @@ function syncItemMeshes() {
       const crate = new THREE.Mesh(itemGeo.ammo, new THREE.MeshStandardMaterial({ color: 0x3f5a2e, emissive: 0x1a2a12 })); crate.position.y = 0.3; g.add(crate);
       const band = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.42), new THREE.MeshBasicMaterial({ color: 0xffc857 })); band.position.y = 0.36; g.add(band);
     } else {
-      const gun = new THREE.Group(); VIEW[it.w]().forEach((m) => gun.add(m)); gun.scale.setScalar(1.6); gun.rotation.y = Math.PI / 2; gun.position.y = 0.8; g.add(gun); g.userData.spin = gun;
+      const gun = makeGun(it.w, { scale: 1.5, cast: true }).root; gun.rotation.y = Math.PI / 2; gun.position.y = 0.8; g.add(gun); g.userData.spin = gun;
       const ring = new THREE.Mesh(itemGeo.ring, new THREE.MeshBasicMaterial({ color: WEAPON_COLOR[it.w], transparent: true, opacity: 0.7, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; g.add(ring);
     }
     scene.add(g); G.itemMeshes.set(it.id, g);
@@ -458,7 +457,7 @@ const touch = { mx: 0, mz: 0, stick: null, look: null, lx: 0, ly: 0 };
 let locked = false;
 const curW = () => (L.cur === 'primary' && L.primary ? L.primary.w : 'pistol');
 const curAmmo = () => (L.cur === 'primary' && L.primary ? L.primary : L.pistol);
-function equipVisual() { const w = curW(); Object.entries(viewModels).forEach(([k, g]) => (g.visible = k === w)); vm.position.y = -0.5; }
+function equipVisual() { viewm.equip(curW()); }
 function swapWeapon() { if (!L.primary) return; L.cur = L.cur === 'primary' ? 'pistol' : 'primary'; L.reloading = 0; L.adsT = 0; L.fireCd = 0.25; equipVisual(); }
 function startReload() { const W = WEAPONS[curW()], a = curAmmo(); if (L.reloading > 0 || a.mag >= W.mag || a.res <= 0) return; L.reloading = W.reload; sfx('reload'); }
 
@@ -469,8 +468,8 @@ function fire() {
   L.edge = false;
   if (a.mag <= 0) { sfx('empty'); if (a.res > 0) startReload(); else toast('Out of ammo. Find an ammo crate.', true); L.fireCd = 0.3; return; }
   a.mag--; L.fireCd += 1 / W.rate; L.recoil = Math.min(0.35, L.recoil + W.kick);
-  sfx(w); muzzle.material.opacity = 1; muzzle.position.set(0, 0.01, MUZZLE_Z[w]);
-  camera.getWorldPosition(_o); vm.getWorldPosition(_mz); _mz.add(new THREE.Vector3(0, 0.02, MUZZLE_Z[w]).applyQuaternion(camera.quaternion));
+  sfx(w); viewm.fire(W.kick); muzzleLight.intensity = 14;
+  camera.updateMatrixWorld(); camera.getWorldPosition(_o); vm.updateMatrixWorld(); vm.localToWorld(viewm.muzzleLocal(_mz));
   const spread = (W.hip + (W.ads - W.hip) * L.adsT) * (L.moving > 0.2 ? W.move : 1) * (L.onGround ? 1 : 1.8) * ST.SPREAD[L.st.s] * (L.st.slideT > 0 ? 1.4 : 1);
   const targets = [...G.players.values()].filter((p) => p.id !== G.meId && p.alive && p.mesh);
   const per = new Map(), ends = [];
@@ -535,9 +534,8 @@ function updateLocal(dt) {
   $('scope').classList.toggle('on', scoped); vm.visible = L.alive && !scoped;
   $('crosshair').classList.toggle('hide', scoped);
   $('crosshair').classList.toggle('ads', !scoped && L.adsT > 0.6);
-  vm.position.x = 0.24 * (1 - L.adsT); vm.position.y += (-0.22 + 0.06 * L.adsT - vm.position.y) * Math.min(1, dt * 14) - (L.reloading > 0 ? 0.004 : 0);
-  vm.position.z = -0.45 + L.recoil * 0.3 + 0.08 * L.adsT; vm.rotation.x = L.recoil * 0.7 + (L.reloading > 0 ? -0.5 : 0);
-  muzzle.material.opacity = Math.max(0, muzzle.material.opacity - dt * 25);
+  viewm.update(dt, { adsT: L.adsT, moving: L.moving * (L.onGround ? 1 : 0.3), bob: L.bob, yaw: L.yaw, pitch: L.pitch, sprint: L.sprinting && L.moving > 0.3, t: now(), reload: L.reloading > 0 ? 1 - L.reloading / W.reload : 0 });
+  muzzleLight.intensity = Math.max(0, muzzleLight.intensity - dt * 140);
   const spread = (W.hip + (W.ads - W.hip) * L.adsT) * (L.moving > 0.2 ? W.move : 1) * ST.SPREAD[L.st.s];
   $('crosshair').style.setProperty('--g', 4 + spread * 420 + L.recoil * 40 + 'px');
 }
@@ -726,6 +724,7 @@ segInit('limitSeg', 'limit', G.limit, 'fo-limit'); segInit('botSeg', 'bots', G.b
 const qp = new URLSearchParams(location.search).get('room'); if (qp) { $('codeIn').value = qp.toUpperCase(); setStatus(`Invited to room ${qp.toUpperCase()}. Press Join.`); }
 mountAimSettings(aim);
 mountAssistSettings(assist);
+mountGfxSettings();
 const layout = isTouch ? createLayout('fo', ['stick', 'tFire', 'tAimFire', 'tAds', 'tJump', 'tReload', 'tSwap', 'tCrouch', 'tProne', 'tPick', 'tScores', 'tGyro']) : null;
 mountControlsPanel({ controls, layout, touch: isTouch, hud: $('hud'), touchBox: $('touch'), extraHtml: '<h3 class="ctl-h">Messages</h3><div class="notify-settings"></div>', onRender: (ov) => mountNotifySettings(notify, ov) });
 mountSensSettings(sens, isTouch);
@@ -858,9 +857,10 @@ async function leaveMatch(silent) {
 }
 window.addEventListener('aboutopen', () => { if (G.mode === 'game' && document.pointerLockElement) document.exitPointerLock(); });
 
-let last = performance.now(), sendAcc = 0;
+let last = performance.now(), sendAcc = 0, lastNight = null;
 function frame(nowMs) {
-  const dt = Math.min(0.05, (nowMs - last) / 1000); last = nowMs;
+  const raw = (nowMs - last) / 1000, dt = Math.min(0.05, raw); last = nowMs;
+  gfx.watch(raw, G.mode === 'game');
   if (G.world) {
     if (G.mode === 'game') {
       updateLocal(dt);
@@ -888,11 +888,14 @@ function frame(nowMs) {
   } else { camera.position.set(0, 10, 20); camera.lookAt(0, 0, 0); }
   tracers.forEach((t) => { if (t.life > 0) { t.life -= dt; t.l.material.opacity = Math.max(0, t.life / 0.07) * 0.9; } else t.l.material.opacity = 0; });
   notify.tick(dt);
-  renderer.render(scene, camera);
+  camera.updateMatrixWorld();
+  daylight.update(dt, camera.position, G.mode === 'game' ? L.pos : null);
+  const night = daylight.state.lamps > 0.5; if (night !== lastNight) { lastNight = night; applyLevel(gfx.level); }
+  gfx.render();
   requestAnimationFrame(frame);
 }
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
-window.addEventListener('resize', resize); resize();
+function resize() { gfx.resize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+window.addEventListener('resize', resize); resize(); gfx.apply();
 loadMap('foundry');
 requestAnimationFrame(frame);
-window.__fo = { G, L, aim, notify, assist, hostOn, clientOn, startMatch, addBot, updateBots, hostTick, get players() { return G.players; } };
+window.__fo = { daylight, gfx, viewm, scene, camera, renderer, G, L, aim, notify, assist, hostOn, clientOn, startMatch, addBot, updateBots, hostTick, get players() { return G.players; } };

@@ -18,7 +18,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/game.css">
   <link rel="stylesheet" href="../css/siege.css">
-  <script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js" } }</script>
+  <script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js", "three/addons/": "../vendor/three-addons/" } }</script>
 </head>
 <body data-game="siege">
   <canvas id="stage" aria-label="Xeno Siege game view"></canvas>
@@ -90,6 +90,7 @@
       <div class="assist-settings"></div>
       <div class="sens-settings"></div>
       <div class="notify-settings"></div>
+      <div class="gfx-settings"></div>
       <div class="mobile-opts" id="mobileOpts" hidden>
         <div class="gyro-settings"></div>
         <p class="hint">For the best experience, rotate your phone to landscape.</p>
@@ -110,6 +111,7 @@
       <div class="assist-settings"></div>
       <div class="sens-settings"></div>
       <div class="notify-settings"></div>
+      <div class="gfx-settings"></div>
       <div class="mobile-opts" id="pauseMobile" hidden>
         <p class="kicker" style="margin:0">Gyro settings</p>
         <div class="gyro-settings"></div>

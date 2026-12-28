@@ -1,51 +1,60 @@
 import * as THREE from 'three';
+import { Batch, mat, TILE, crate, jersey, sandbags, car, container, propMats, rounded, decals } from '../gfx/materials.js';
 
 export const STEP = 0.65, PLAYER_H = 1.75;
 
-function tex(w, h, draw, rep = [1, 1]) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.repeat.set(...rep);
-  return t;
-}
-const noise = (g, w, h, n, a) => { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},${Math.random() * a})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); } };
+const CONTAINER = { c1: 0x8e4030, c2: 0x2f6476, c3: 0x8c7a3e, c4: 0x435a46 };
+const CARS = [0x7a2f2f, 0x2d3e57, 0xa8aaa6, 0x2b2b2e, 0x5b6b3a];
 
-function materials() {
-  const ribbed = (base) => tex(128, 128, (g, w, h) => { g.fillStyle = base; g.fillRect(0, 0, w, h); for (let x = 0; x < w; x += 10) { g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x, 0, 3, h); g.fillStyle = 'rgba(255,255,255,.06)'; g.fillRect(x + 4, 0, 2, h); } noise(g, w, h, 600, 0.1); });
-  const brick = tex(128, 128, (g, w, h) => { g.fillStyle = '#6b3d2e'; g.fillRect(0, 0, w, h); g.fillStyle = '#4a2a20'; for (let y = 0; y < h; y += 16) { g.fillRect(0, y, w, 2); for (let x = (y / 16) % 2 ? 0 : 16; x < w; x += 32) g.fillRect(x, y, 2, 16); } noise(g, w, h, 900, 0.12); });
-  const crate = tex(64, 64, (g, w, h) => { g.fillStyle = '#8a6a42'; g.fillRect(0, 0, w, h); g.strokeStyle = '#5a4128'; g.lineWidth = 4; g.strokeRect(2, 2, w - 4, h - 4); g.beginPath(); g.moveTo(4, 4); g.lineTo(w - 4, h - 4); g.stroke(); noise(g, w, h, 300, 0.12); });
-  const concrete = tex(64, 64, (g, w, h) => { g.fillStyle = '#8c877d'; g.fillRect(0, 0, w, h); noise(g, w, h, 900, 0.12); });
-  const steel = tex(64, 64, (g, w, h) => { g.fillStyle = '#4c5258'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(0,0,0,.35)'; for (let y = 0; y < h; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } noise(g, w, h, 500, 0.1); });
-  const M = (o) => new THREE.MeshStandardMaterial({ roughness: 0.85, ...o });
-  return {
-    wall: M({ color: 0x3a3d44 }), brick: M({ map: brick }), crate: M({ map: crate }), concrete: M({ map: concrete }), steel: M({ map: steel, metalness: 0.4, roughness: 0.6 }),
-    sand: M({ color: 0x9c8a63 }), car: M({ color: 0x7a2f2f, metalness: 0.5, roughness: 0.4 }),
-    c1: M({ map: ribbed('#7a3b2a'), metalness: 0.3 }), c2: M({ map: ribbed('#2f5d6b'), metalness: 0.3 }), c3: M({ map: ribbed('#6b6a2f'), metalness: 0.3 }), c4: M({ map: ribbed('#3d4d3a'), metalness: 0.3 }),
-  };
+function dress(group, map, boxes, dl) {
+  const B = new Batch(), [W, D] = map.size;
+  const wall = mat('panel', { color: 0xbdb8ae }), coping = mat('concrete', { color: 0x8f8b84 }), brick = mat('brick', { color: 0xffffff });
+  const skirt = mat('concrete', { color: 0x9c978e }), plate = mat('diamond', { color: 0xa3a9ae, metalness: 0.75 }), steel = mat('corrugated', { color: 0x6f7a84, metalness: 0.5 });
+  let ci = 0;
+  for (const [x, z, w, d, h, m, y0 = 0] of map.boxes) {
+    const cy = y0 + h / 2;
+    if (m === 'wall') { B.box(wall, x, cy, z, w, h, d, TILE.panel); B.box(coping, x, y0 + h + 0.06, z, w + 0.12, 0.12, d + 0.12, 1); }
+    else if (m === 'brick') {
+      B.box(brick, x, cy, z, w, h, d, TILE.brick);
+      if (!y0) B.box(skirt, x, 0.16, z, w + 0.05, 0.32, d + 0.05, 1);
+      if (y0 + h >= 5.9) B.box(coping, x, y0 + h + 0.05, z, w + 0.1, 0.1, d + 0.1, 1);
+    } else if (m === 'crate') {
+      const nx = Math.ceil(w / 1.3), ny = Math.ceil(h / 1.25), nz = Math.ceil(d / 1.3), sw = w / nx, sh = h / ny, sd = d / nz;
+      for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) crate(B, x - w / 2 + sw * (i + 0.5), y0 + sh * j, z - d / 2 + sd * (k + 0.5), sw - 0.03, sh - 0.01, sd - 0.03);
+    } else if (m === 'concrete') jersey(B, x, z, w, d, h);
+    else if (m === 'sand') sandbags(B, x, z, w, d, h);
+    else if (m === 'car') car(B, x, z, w, d, h, CARS[ci++ % CARS.length]);
+    else if (CONTAINER[m]) container(B, x, z, w, d, h, CONTAINER[m], y0);
+    else if (m === 'steel') { B.box(steel, x, cy - 0.01, z, w, h - 0.02, d, TILE.corrugated); B.box(plate, x, y0 + h - 0.012, z, w + 0.02, 0.024, d + 0.02, TILE.diamond); }
+    else B.box(wall, x, cy, z, w, h, d, TILE.panel);
+  }
+  const lamps = [[-23, -32, Math.PI / 2], [23, 32, -Math.PI / 2], [-46, 14, 0], [46, -14, Math.PI]].map(([x, z, dir]) => {
+    const ax = Math.cos(dir), az = Math.sin(dir), px = x + ax * 0.62, pz = z + az * 0.62;
+    B.add(propMats().lampHead, rounded(0.7, 0.22, 0.35, 0.05), px, 4.3, pz, -dir + Math.PI / 2);
+    B.add(propMats().bulb, new THREE.BoxGeometry(0.6, 0.03, 0.28), px + ax * 0.02, 4.18, pz + az * 0.02, -dir + Math.PI / 2, 0, 0, { noShadow: true });
+    return new THREE.Vector3(px + ax * 0.8, 3.9, pz + az * 0.8);
+  });
+  lamps.push(new THREE.Vector3(0, 5.2, 0));
+  B.add(propMats().lampHead, new THREE.CylinderGeometry(0.12, 0.45, 0.3, 16, 1, true), 0, 5.55, 0);
+  B.add(propMats().bulb, new THREE.SphereGeometry(0.14, 12, 8), 0, 5.42, 0, 0, 0, 0, { noShadow: true });
+  B.add(propMats().pole, new THREE.CylinderGeometry(0.012, 0.012, 0.6, 6), 0, 5.95, 0);
+  const ground = mat('slab', { color: 0xa8a49c });
+  const gg = new THREE.PlaneGeometry(W + 60, D + 60).rotateX(-Math.PI / 2), uv = gg.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (W + 60) / TILE.slab, uv.getY(i) * (D + 60) / TILE.slab);
+  const g = new THREE.Mesh(gg, ground); g.receiveShadow = true; group.add(g);
+  B.build(group);
+  decals(group, 26, [W - 6, D - 6], 3);
+  const lights = lamps.map((p, i) => { const l = new THREE.PointLight(i === 4 ? 0xffd9a8 : 0xffe7c4, 0, i === 4 ? 16 : 24, 2); l.position.copy(p); l.shadow.mapSize.set(256, 256); l.shadow.bias = -0.004; l.shadow.camera.near = 0.3; l.shadow.camera.far = l.distance; group.add(l); return dl ? dl.lamp(l, i === 4 ? 30 : 42) : l; });
+  if (dl) dl.glow(propMats().bulb, 6, 0.04);
+  return lights;
 }
 
-export function buildWorld(scene, map, { shadows }) {
+export function buildWorld(scene, map, { dl } = {}) {
   const group = new THREE.Group(); scene.add(group);
   const [W, D] = map.size;
-  const c = document.createElement('canvas'); c.width = 4; c.height = 256; const g = c.getContext('2d'), grd = g.createLinearGradient(0, 0, 0, 256);
-  grd.addColorStop(0, map.sky[0]); grd.addColorStop(0.45, map.sky[1]); grd.addColorStop(0.6, map.sky[2]); grd.addColorStop(0.75, map.sky[3]); grd.addColorStop(1, map.sky[3]);
-  g.fillStyle = grd; g.fillRect(0, 0, 4, 256);
-  const st = new THREE.CanvasTexture(c); st.colorSpace = THREE.SRGBColorSpace; scene.background = st;
-  scene.fog = new THREE.Fog(...map.fog);
-  group.add(new THREE.HemisphereLight(0xcfd8ff, 0x2a2420, 0.8));
-  const sun = new THREE.DirectionalLight(0xffd2a8, 1.5); sun.position.set(-30, 50, 20); sun.castShadow = shadows;
-  Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 40, bottom: -40, near: 1, far: 140 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006;
-  group.add(sun);
-  const gt = tex(256, 256, (g2, w, h) => { g2.fillStyle = '#3b3a37'; g2.fillRect(0, 0, w, h); noise(g2, w, h, 4000, 0.12); g2.strokeStyle = 'rgba(0,0,0,.3)'; g2.lineWidth = 2; g2.strokeRect(0, 0, w, h); }, [W / 4, D / 4]);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(W + 60, D + 60), new THREE.MeshStandardMaterial({ map: gt, roughness: 0.95 }));
-  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; group.add(ground);
-
-  const mats = materials(), boxGeo = new THREE.BoxGeometry(1, 1, 1);
   const boxes = [];
-  for (const [x, z, w, d, h, m, y0 = 0] of map.boxes) {
-    const mesh = new THREE.Mesh(boxGeo, mats[m] || mats.wall);
-    mesh.scale.set(w, h, d); mesh.position.set(x, y0 + h / 2, z); mesh.castShadow = shadows; mesh.receiveShadow = true; group.add(mesh);
-    boxes.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y0, y1: y0 + h });
-  }
+  for (const [x, z, w, d, h, m, y0 = 0] of map.boxes) boxes.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y0, y1: y0 + h });
+  const lamps = dress(group, map, boxes, dl);
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   function collide(p, r, feet) {
@@ -116,5 +125,5 @@ export function buildWorld(scene, map, { shadows }) {
   }
   const newField = () => new Int32Array(NW * ND);
 
-  return { group, boxes, collide, floorAt, ray, los, field, stepDir, newField, size: [W, D] };
+  return { group, boxes, lamps, collide, floorAt, ray, los, field, stepDir, newField, size: [W, D] };
 }
